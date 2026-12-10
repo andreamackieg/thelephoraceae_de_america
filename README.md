@@ -6,9 +6,9 @@ Este repositorio contiene la metodología para estimar la diversidad de la famil
 
 | Etapa | Carpeta | Qué contiene |
 | --- | --- | --- |
-| 1 | [filtrado_de_datos]| Curación de secuencias y separación de ITS y LSU. |
-| 2 | [clustering_OTUs]| Agrupamiento de secuencias ITS en OTU al 98 % de similitud. |
-| 3 | [inferencia_filogenetica]| Concatenación, selección de modelo y árboles de máxima verosimilitud. |
+| 1 | [filtrado_de_datos]| Curación de secuencias. |
+| 2 | [clustering_OTUs]| Agrupamiento de secuencias ITS en OTUs al 98 % de similitud. |
+| 3 | [inferencia_filogenetica]| Concatenación, selección de modelo e inferencia de árboles de máxima verosimilitud. |
 | 4 | [treepl_filogenia_fechada]| Fechado de la filogenia con treePL. |
 | 5 | [reconstruccion_hospedero_RevBayes]| Reconstrucción del hospedero ancestral. |
 | 6 | [DEC_Revbayes]| Reconstrucción de áreas ancestrales con el modelo DEC. |
