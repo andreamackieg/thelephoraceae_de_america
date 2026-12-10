@@ -1,0 +1,33 @@
+Bootstrap: docker
+From: ubuntu:24.04
+
+%labels
+    Author amackie
+    Software RevBayes v1.4.1 (MPI)
+
+%environment
+    export LC_ALL=C
+    export OMPI_ALLOW_RUN_AS_ROOT=1
+    export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+
+%post
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake git ca-certificates \
+        libboost-all-dev openmpi-bin libopenmpi-dev
+    rm -rf /var/lib/apt/lists/*
+
+    cd /opt
+    git clone --depth 1 --branch v1.4.1 https://github.com/revbayes/revbayes.git
+    cd revbayes/projects/cmake
+    export MAKEFLAGS="-j8"
+    ./build.sh -mpi true
+    find /opt/revbayes -type f -name rb-mpi -perm -u+x -exec cp {} /usr/local/bin/ \;
+    test -x /usr/local/bin/rb-mpi
+    cd / && rm -rf /opt/revbayes
+
+%runscript
+    exec rb-mpi "$@"
+
+%test
+    command -v rb-mpi

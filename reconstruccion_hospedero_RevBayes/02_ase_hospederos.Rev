@@ -1,0 +1,221 @@
+################################################################################
+# Reconstrucción de estados ancestrales del hospedero en Thelephoraceae
+#   Carácter: tipo de hospedero (0 = gimnosperma, 1 = angiosperma, 2 = generalista)
+#   Modelos Mk (CTMC) en RevBayes, de tasas iguales (ER), distintas (ARD),
+#   irreversibles y ordenado, con verosimilitud marginal (stepping stone)
+#
+#   Correr desde ~/thelephoraceae:
+#     rb scripts/hospederos/modelos/ase_2e_ER.Rev     (lanzador con los parámetros)
+#   o editar los parámetros por defecto de abajo y correr este archivo directamente.
+################################################################################
+
+#############################
+# Parámetros
+#############################
+# Los lanzadores de scripts/hospederos/modelos/ definen NUM_ESTADOS, MODELO y
+# USAR_CRONOGRAMAS antes de llamar a este archivo; si no existen, se usan estos:
+if (!exists("NUM_ESTADOS"))      NUM_ESTADOS      = 2       # 2 = gimno/angio ; 3 = + generalista
+if (!exists("MODELO"))           MODELO           = "ER"    # ER | ARD | IRR_GA | IRR_AG (2 estados) | ORD (3 estados)
+if (!exists("USAR_CRONOGRAMAS")) USAR_CRONOGRAMAS = FALSE   # TRUE = integrar sobre los cronogramas bootstrap
+
+DIR_DATOS     = "datos/hospederos/"
+DIR_SALIDA    = "resultados/hospederos/"
+ARBOL         = DIR_DATOS + "arbol_thele_hosp.tre"
+CRONOGRAMAS   = DIR_DATOS + "cronogramas_thele_hosp.trees"
+MATRIZ        = DIR_DATOS + "hospederos_" + NUM_ESTADOS + "estados.nex"
+
+GENERACIONES  = 50000      # MCMC
+PRINTGEN      = 10         # frecuencia de muestreo (log y estados ancestrales)
+TUNING        = 200
+if (!exists("CALCULAR_ML")) CALCULAR_ML = TRUE       # verosimilitud marginal por stepping stone (comparación de modelos)
+CATS_SS       = 50         # número de "potencias" del stepping stone
+GEN_SS        = 1000       # generaciones por potencia
+MAPEO_ESTOC   = TRUE       # mapeo estocástico de caracteres (solo con árbol fijo)
+PRINTGEN_MAPEO = 100      # el mapeo pesa mucho: muestrear menos seguido
+
+ETIQUETA = "hosp_" + NUM_ESTADOS + "e_" + MODELO
+if (USAR_CRONOGRAMAS) ETIQUETA = ETIQUETA + "_cronogramas"
+SAL = DIR_SALIDA + ETIQUETA
+print("Análisis: " + ETIQUETA)
+
+#############################
+# Lectura de los datos
+#############################
+morpho <- readDiscreteCharacterData(MATRIZ)
+
+moves    = VectorMoves()
+monitors = VectorMonitors()
+
+###################
+# Leer el árbol
+###################
+# Árbol de medias de treePL podado a Thelephoraceae
+arbol_ref <- readTrees(ARBOL)[1]
+
+if (USAR_CRONOGRAMAS) {
+    # Incertidumbre del fechado: el árbol es una variable que se muestrea de los
+    # cronogramas bootstrap; las tasas se estiman junto con el árbol
+    arboles   = readTrees(CRONOGRAMAS)
+    trace_arb = treeTrace(arboles, burnin=0.0)
+    phylogeny ~ dnEmpiricalTree(trace_arb)
+    moves.append( mvEmpiricalTree(phylogeny, weight=5) )
+} else {
+    phylogeny <- arbol_ref
+}
+
+##################################
+# Especificar el modelo de tasas
+##################################
+# Prior exponencial con media = CAMBIOS_PRIOR (300) cambios esperados por tasa en el árbol.
+# Se calcula con el árbol de referencia para que sea constante aunque el árbol varíe.
+if (!exists("CAMBIOS_PRIOR")) CAMBIOS_PRIOR = 300
+rate_pr <- arbol_ref.treeLength() / CAMBIOS_PRIOR
+
+# Orden de las tasas en fnFreeK (por filas, sin la diagonal):
+#   2 estados: rate[1] = G->A, rate[2] = A->G
+#   3 estados: rate[1] = G->A, rate[2] = G->Gen, rate[3] = A->G,
+#              rate[4] = A->Gen, rate[5] = Gen->G, rate[6] = Gen->A
+NUM_TASAS = NUM_ESTADOS * (NUM_ESTADOS - 1)
+
+if (MODELO == "ER") {
+    # Tasas iguales (Mk)
+    mu ~ dnExp(rate_pr)
+    moves.append( mvScale(mu, weight=2) )
+    for (i in 1:NUM_TASAS) {
+        rate[i] := mu
+    }
+} else if (MODELO == "ARD") {
+    # Todas las tasas distintas
+    for (i in 1:NUM_TASAS) {
+        rate[i] ~ dnExp(rate_pr)
+        moves.append( mvScale(rate[i], weight=2) )
+    }
+} else if (MODELO == "IRR_GA" && NUM_ESTADOS == 2) {
+    # Irreversible: gimnosperma -> angiosperma, sin regreso
+    rate[1] ~ dnExp(rate_pr)
+    moves.append( mvScale(rate[1], weight=2) )
+    rate[2] <- 0.0
+} else if (MODELO == "IRR_AG" && NUM_ESTADOS == 2) {
+    # Irreversible: angiosperma -> gimnosperma, sin regreso
+    rate[1] <- 0.0
+    rate[2] ~ dnExp(rate_pr)
+    moves.append( mvScale(rate[2], weight=2) )
+} else if (MODELO == "ORD" && NUM_ESTADOS == 3) {
+    # Ordenado: G <-> Generalista <-> A (no hay saltos directos G <-> A)
+    rate[1] <- 0.0
+    rate[3] <- 0.0
+    for (i in v(2, 4, 5, 6)) {
+        rate[i] ~ dnExp(rate_pr)
+        moves.append( mvScale(rate[i], weight=2) )
+    }
+} else {
+    print("ERROR: MODELO '" + MODELO + "' no válido con NUM_ESTADOS = " + NUM_ESTADOS)
+    q()
+}
+
+##################################
+# Definir la matriz de tasas Q
+##################################
+Q_morpho := fnFreeK(rate, rescale=false)
+
+##########################################
+# Especificar frecuencias en la raíz
+##########################################
+# Uniforme
+rf_prior <- rep(1, NUM_ESTADOS)
+rf <- simplex(rf_prior)
+
+########################
+# Modelo evolutivo CTMC
+########################
+phyMorpho ~ dnPhyloCTMC(tree=phylogeny, Q=Q_morpho, rootFrequencies=rf, type="Standard")
+phyMorpho.clamp(morpho)
+
+#########################
+# Crear objeto del modelo
+#########################
+mymodel = model(phylogeny)
+
+#########################
+# Especificar monitores
+#########################
+# 1. Parámetros del modelo (tasas)
+monitors.append( mnModel(filename=SAL + ".log", printgen=PRINTGEN) )
+# 2. Pantalla
+monitors.append( mnScreen(printgen=1000) )
+# 3. Estados ancestrales (muestras conjuntas condicionales)
+monitors.append( mnJointConditionalAncestralState(tree=phylogeny,
+                                                  ctmc=phyMorpho,
+                                                  filename=SAL + ".states.txt",
+                                                  type="Standard",
+                                                  printgen=PRINTGEN,
+                                                  withTips=true,
+                                                  withStartStates=false) )
+if (USAR_CRONOGRAMAS) {
+    # 4a. Árbol muestreado en cada generación (para resumir los estados sobre el árbol de referencia)
+    monitors.append( mnFile(phylogeny, filename=SAL + ".trees", printgen=PRINTGEN) )
+} else if (MAPEO_ESTOC) {
+    # 4b. Mapeo estocástico: historia completa de cambios por rama (cuándo ocurren)
+    monitors.append( mnStochasticCharacterMap(ctmc=phyMorpho,
+                                              filename=SAL + "_mapeo.log",
+                                              printgen=PRINTGEN_MAPEO) )
+}
+
+###############################
+# Configurar y correr el MCMC
+###############################
+mymcmc = mcmc(mymodel, monitors, moves, nruns=2, combine="mixed")
+mymcmc.run(generations=GENERACIONES, tuningInterval=TUNING)
+
+########################################
+# Procesar y guardar estados ancestrales
+########################################
+anc_states = readAncestralStateTrace(SAL + ".states.txt")
+
+if (USAR_CRONOGRAMAS) {
+    trace_post = readTreeTrace(SAL + ".trees", treetype="clock", burnin=0.0)
+    anc_tree = ancestralStateTree(tree=arbol_ref,
+                                  ancestral_state_trace_vector=anc_states,
+                                  tree_trace=trace_post,
+                                  include_start_states=false,
+                                  file=SAL + "_ase.tree",
+                                  burnin=0.25,
+                                  summary_statistic="MAP",
+                                  site=1)
+} else {
+    anc_tree = ancestralStateTree(tree=arbol_ref,
+                                  ancestral_state_trace_vector=anc_states,
+                                  include_start_states=false,
+                                  file=SAL + "_ase.tree",
+                                  burnin=0.25,
+                                  summary_statistic="MAP",
+                                  site=1)
+    if (MAPEO_ESTOC) {
+        anc_mapeo = readAncestralStateTrace(SAL + "_mapeo.log")
+        characterMapTree(tree=arbol_ref,
+                         ancestral_state_trace_vector=anc_mapeo,
+                         character_file=SAL + "_mapeo_caracter.tree",
+                         posterior_file=SAL + "_mapeo_posterior.tree",
+                         burnin=0.25,
+                         reconstruction="marginal")
+    }
+}
+
+##############################################
+# Verosimilitud marginal (stepping stone)
+##############################################
+# Permite comparar modelos con factores de Bayes
+if (CALCULAR_ML) {
+    monitores_ss = VectorMonitors()
+    monitores_ss.append( mnScreen(printgen=1000) )
+    pow_p = powerPosterior(mymodel, moves, monitores_ss, SAL + "_ss.out", cats=CATS_SS, sampleFreq=10)
+    pow_p.burnin(generations=5000, tuningInterval=TUNING)
+    pow_p.run(generations=GEN_SS)
+    ss = steppingStoneSampler(file=SAL + "_ss.out", powerColumnName="power", likelihoodColumnName="likelihood")
+    ml = ss.marginal()
+    print("Verosimilitud marginal (" + ETIQUETA + "): " + ml)
+    write(ETIQUETA, ml, filename=DIR_SALIDA + "ml_" + ETIQUETA + ".txt", separator="\t")
+}
+
+# Salir de RevBayes
+q()

@@ -6,7 +6,6 @@ conda activate convert_env
 ITSx --help
 
 #Para eliminar secuencias menores a 350 pb
-#
 python3 - << 'EOF'
 from Bio import SeqIO
 

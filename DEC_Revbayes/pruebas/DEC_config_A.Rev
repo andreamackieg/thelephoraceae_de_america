@@ -1,0 +1,194 @@
+# =========================================================
+# DEC - THELEPHORACEAE EN AMERICA - ARBOL FIJO
+# RevBayes MPI en BEAGLE
+# =========================================================
+
+# =========================================================
+# DIRECTORIOS
+# =========================================================
+
+data_fp = "/home/ib/amackie/thelephoraceae/datos/DEC/"
+out_fp  = "/home/ib/amackie/thelephoraceae/resultados/revbayes/prueba_config/config_A/"
+
+# =========================================================
+# NOMBRE DE CORRIDA
+# =========================================================
+
+job_str = "DEC_config_A"
+out_fn  = job_str
+
+# =========================================================
+# ARCHIVOS
+# =========================================================
+
+range_fn = data_fp + "areas_DEC_v2.nex"
+tree_fn  = data_fp + "arbol_fechado_podado.tre"
+
+# =========================================================
+# PARAMETROS GENERALES
+# =========================================================
+
+max_areas   = 4          # rango máximo (4 OTUs ocupan 4 áreas)
+
+n_gens      = 30       # generaciones por corrida (4 corridas x 50 muestras = 200)
+sample_freq = 10         # frecuencia del .model.log
+anc_freq    = 100        # frecuencia de estados ancestrales, mapas y árboles
+n_runs      = 4          # corridas independientes (una por proceso de RevBayes)
+
+resume      = FALSE      # dec.sh lo cambia a TRUE si encuentra checkpoint
+
+# =========================================================
+# LEER MATRIZ BIOGEOGRAFICA
+# =========================================================
+
+dat_range_01 = readDiscreteCharacterData(range_fn)
+
+n_areas = dat_range_01.nchar()
+
+# =========================================================
+# CALCULAR NUMERO DE ESTADOS
+# =========================================================
+
+n_states = 0
+
+for (k in 0:max_areas) {
+    n_states += choose(n_areas, k)
+}
+
+# =========================================================
+# FORMATEAR DATOS DEC
+# =========================================================
+
+dat_range_n = formatDiscreteCharacterData(dat_range_01, "DEC", n_states)
+
+# =========================================================
+# EXPORTAR ESTADOS
+# =========================================================
+
+state_desc = dat_range_n.getStateDescriptions()
+
+state_desc_str = "state,range\n"
+
+for (i in 1:state_desc.size()) {
+    state_desc_str += (i-1) + "," + state_desc[i] + "\n"
+}
+
+write(state_desc_str, file=out_fp + out_fn + ".state_labels.txt")
+
+# =========================================================
+# LEER ARBOL FECHADO
+# =========================================================
+
+tree <- readTrees(tree_fn)[1]
+
+print("Areas: " + n_areas + " | rango maximo: " + max_areas + " | estados: " + n_states + " | terminales: " + tree.ntips())
+
+# =========================================================
+# VARIABLES AUXILIARES
+# =========================================================
+
+moves    = VectorMoves()
+monitors = VectorMonitors()
+
+########################
+# Eventos Anagenéticos #
+########################
+
+# Tasa global del proceso biogeográfico
+rate_bg ~ dnLoguniform(1E-4, 1E2)
+rate_bg.setValue(1E-2)
+moves.append( mvScale(rate_bg, weight=4) )
+
+# Tasa relativa de dispersión: todas las rutas con el mismo peso
+dispersal_rate <- 1.0
+
+for (i in 1:n_areas) {
+    for (j in 1:n_areas) {
+        dr[i][j] <- dispersal_rate
+    }
+}
+
+# Tasa relativa de extirpación (lognormal con media 1 en escala original)
+log_sd <- 0.5
+log_mean <- ln(1) - 0.5*log_sd^2
+
+extirpation_rate ~ dnLognormal(mean=log_mean, sd=log_sd)
+moves.append( mvScale(extirpation_rate, weight=2) )
+
+for (i in 1:n_areas) {
+    for (j in 1:n_areas) {
+        er[i][j] <- 0.0
+    }
+    er[i][i] := extirpation_rate
+}
+
+# Matriz de tasas DEC (Q), limitada al rango máximo
+Q_DEC := fnDECRateMatrix(dispersalRates=dr,
+                         extirpationRates=er,
+                         maxRangeSize=max_areas)
+
+##########################
+# Eventos cladogenéticos #
+##########################
+
+clado_event_types <- [ "s", "a" ]
+clado_event_probs <- simplex(1, 1)
+
+P_DEC := fnDECCladoProbs(eventProbs=clado_event_probs,
+                         eventTypes=clado_event_types,
+                         numCharacters=n_areas,
+                         maxRangeSize=max_areas)
+
+###############
+# Modelo CTMC #
+###############
+
+m_bg ~ dnPhyloCTMCClado(tree=tree,
+                        Q=Q_DEC,
+                        cladoProbs=P_DEC,
+                        branchRates=rate_bg,
+                        type="NaturalNumbers",
+                        nSites=1)
+
+m_bg.clamp(dat_range_n)
+
+#############
+# Monitores #
+#############
+
+monitors.append( mnScreen(printgen=anc_freq, rate_bg, extirpation_rate) )
+monitors.append( mnModel(file=out_fp + out_fn + ".model.log", printgen=sample_freq) )
+monitors.append( mnFile(tree, filename=out_fp + out_fn + ".trees", printgen=anc_freq) )
+monitors.append( mnJointConditionalAncestralState(tree=tree,
+                                                  ctmc=m_bg,
+                                                  type="NaturalNumbers",
+                                                  withTips=true,
+                                                  withStartStates=true,
+                                                  filename=out_fp + out_fn + ".states.log",
+                                                  printgen=anc_freq) )
+monitors.append( mnStochasticCharacterMap(ctmc=m_bg,
+                                          filename=out_fp + out_fn + ".stoch.log",
+                                          printgen=anc_freq) )
+
+############
+# Análisis #
+############
+
+mymodel = model(m_bg)
+
+mymcmc = mcmc(mymodel, monitors, moves, nruns=n_runs, combine="none")
+
+if (resume) {
+    mymcmc.initializeFromCheckpoint(out_fp + out_fn + ".state")
+}
+
+# Corre n_gens generaciones en total (también al retomar desde checkpoint).
+# La convergencia se revisa después con coda/Tracer en los .model.log
+stopping_rules[1] = srMaxIteration(n_gens)
+
+mymcmc.run(rules=stopping_rules,
+           checkpointFile=out_fp + out_fn + ".state",
+           checkpointInterval=100,
+           verbose=2)
+
+quit()

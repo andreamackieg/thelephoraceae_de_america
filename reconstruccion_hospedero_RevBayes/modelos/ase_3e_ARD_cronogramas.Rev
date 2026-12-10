@@ -1,0 +1,6 @@
+# Reconstrucción final: Mk ARD, 3 estados, sobre 100 cronogramas bootstrap
+NUM_ESTADOS      = 3
+MODELO           = "ARD"
+USAR_CRONOGRAMAS = TRUE
+CALCULAR_ML      = FALSE
+source("scripts/hospederos/02_ase_hospederos.Rev")

@@ -1,0 +1,5 @@
+# Lanzador: hospedero ancestral, 2 estados, modelo IRR_GA, árbol fijo
+NUM_ESTADOS      = 2
+MODELO           = "IRR_GA"
+USAR_CRONOGRAMAS = FALSE
+source("scripts/hospederos/02_ase_hospederos.Rev")

@@ -1,0 +1,25 @@
+Bootstrap: docker
+From: ubuntu:22.04
+
+%environment
+    export LANG=C.UTF-8
+    export LC_ALL=C.UTF-8
+    export PATH=/opt/iqtree/bin:$PATH
+
+%post
+    export DEBIAN_FRONTEND=noninteractive
+    apt update
+    apt install -y wget ca-certificates tar
+    IQV=3.1.3
+    cd /opt
+    wget https://github.com/iqtree/iqtree3/releases/download/v${IQV}/iqtree-${IQV}-Linux-intel.tar.gz
+    tar -xzf iqtree-${IQV}-Linux-intel.tar.gz
+    mv iqtree-${IQV}-Linux-intel /opt/iqtree
+    rm iqtree-${IQV}-Linux-intel.tar.gz
+    apt clean && rm -rf /var/lib/apt/lists/*
+
+%runscript
+    exec iqtree3 "$@"
+
+%test
+    iqtree3 --version

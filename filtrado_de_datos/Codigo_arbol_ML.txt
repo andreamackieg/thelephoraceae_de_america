@@ -50,7 +50,7 @@ raxmlHPC-PTHREADS \
 #Luego abrir en FigTree:
 figtree /home/andrea/Documentos/output/RAxML_bipartitions.arbol.prueba
 
-#Comando para mapear bootstrap al aŕbol de ML:
+#Comando para mapear bootstrap al árbol de ML:
 raxmlHPC-PTHREADS \
 -f b \
 -m GTRGAMMA \

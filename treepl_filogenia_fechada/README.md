@@ -2,7 +2,7 @@
 
 ## Introducción
 
-Este flujo produce una filogenia datada con treePL a partir de un árbol de máxima verosimilitud (ML) obtenido con IQ-TREE y de 1,000 réplicas bootstrap con la topología fijada a ese árbol. Sigue el protocolo de Maurin (2020). Los valores y archivos de ejemplo provienen de un alineamiento ITS de 603 sitios.
+Esta metodología produce una filogenia fechada con treePL a partir de un árbol de máxima verosimilitud (ML) obtenido con IQ-TREE y de 1,000 réplicas bootstrap con la topología fijada a ese árbol. Sigue el protocolo de Maurin (2020). Los valores y archivos de ejemplo provienen de un alineamiento ITS de 603 sitios.
 
 > Maurin, K. J. L. (2020). An empirical guide for producing a dated phylogeny with treePL in a maximum likelihood framework. *arXiv*, 2008.07054. <https://doi.org/10.48550/arXiv.2008.07054>. Material suplementario: <https://doi.org/10.5281/zenodo.3989030>
 
@@ -56,7 +56,7 @@ Maurin (2020) recomienda que el alineamiento no tenga sitios con bases ambiguas,
 
 ## Paso 3. Archivo de configuración para prime (config\_prime.txt)
 
-El primer config usa el **árbol ML** y activa solo el comando `prime`. Las calibraciones se quedan sin comentar durante todo el proceso; los bloques de validación cruzada, smoothing y salida se quedan comentados (`#`) hasta su paso.
+El primer config usa el **árbol ML** y activa solo el comando `prime`. Las calibraciones se quedan sin comentar durante todo el proceso; los bloques de validación cruzada, smoothing y salida se quedan comentados (`#`) hasta su respectivo paso.
 
 ```bash
 nano /home/andrea/Documentos/treepl/config_prime.txt

@@ -19,7 +19,7 @@ makeblastdb -in /home/andrea/Documentos/bd/UNITE_public_all_19.02.2025.fasta -ou
 #Código para correr blastn
 blastn \
   -query ~/Documentos/secuencias/Canada.fasta \
-  -db ~/Documentos/bd/UNITE_UNITE_19_02_2025 \
+  -db ~/Documentos/bd/db \
   -max_target_seqs 5 \
   -outfmt 10 \
   -out ~/Documentos/output/SEQ_Canada_prueba.txt

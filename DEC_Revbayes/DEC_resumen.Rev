@@ -1,0 +1,87 @@
+# =========================================================
+# SUMMARIZE DEC - THELEPHORACEAE
+# Lo lanza resumen_dec.sh, que antes:
+#   - junta las cadenas elegidas (CADENAS) en un solo archivo,
+#   - les quita el burnin (BURNIN) y las líneas incompletas.
+# Por eso aquí f_burn = 0.
+# Las rutas (states_fn, stoch_fn, tree_fn, range_fn, out_pre,
+# max_areas) vienen de params.Rev, que escribe resumen_dec.sh.
+# =========================================================
+
+# =========================================================
+# BURNIN (ya aplicado al juntar las cadenas)
+# =========================================================
+
+f_burn = 0.0
+
+# =========================================================
+# NUMERO DE ESTADOS (mismo cálculo que en el análisis)
+# =========================================================
+
+dat_range_01 = readDiscreteCharacterData(range_fn)
+n_areas = dat_range_01.nchar()
+
+n_states = 0
+for (k in 0:max_areas) {
+    n_states += choose(n_areas, k)
+}
+
+print("Areas: " + n_areas + " | rango maximo: " + max_areas + " | estados: " + n_states)
+
+# =========================================================
+# LEER ARBOL
+# =========================================================
+
+mcc_tree <- readTrees(tree_fn)[1]
+
+# =========================================================
+# LEER TRAZA DE ESTADOS ANCESTRALES
+# =========================================================
+
+state_trace_bg = readAncestralStateTrace(
+    file=states_fn,
+    separator="\t"
+)
+
+# =========================================================
+# CREAR ARBOL ANCESTRAL (.ase.tre)
+# =========================================================
+
+bg_tree = ancestralStateTree(
+    tree=mcc_tree,
+    ancestral_state_trace_vector=state_trace_bg,
+    include_start_states=true,
+    file=out_pre + ".ase.tre",
+    summary_statistic="MAP",
+    reconstruction="conditional",
+    burnin=f_burn,
+    nStates=n_states,
+    site=1
+)
+
+print("Escrito: " + out_pre + ".ase.tre")
+
+# =========================================================
+# LEER STOCHASTIC MAPS
+# =========================================================
+
+bg_anc_state_trace = readAncestralStateTrace(stoch_fn)
+
+# =========================================================
+# RESUMIR STOCHASTIC MAPS (.history.tsv)
+# =========================================================
+
+summarizeCharacterMaps(
+    tree=mcc_tree,
+    character_map_trace_vector=bg_anc_state_trace,
+    file=out_pre + ".history.tsv",
+    burnin=f_burn
+)
+
+print("Escrito: " + out_pre + ".history.tsv")
+
+# =========================================================
+# SALIR
+# =========================================================
+
+q()

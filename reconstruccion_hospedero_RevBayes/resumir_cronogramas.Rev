@@ -1,0 +1,34 @@
+################################################################################
+# Resumen de estados ancestrales de una corrida sobre cronogramas
+#   Correr desde ~/thelephoraceae
+################################################################################
+
+#############################
+# Parámetros
+#############################
+ETIQUETA = "hosp_3e_ARD_cronogramas_ral"
+DIR_DATOS  = "datos/hospederos/"
+DIR_SALIDA = "resultados/hospederos/"
+SAL        = DIR_SALIDA + ETIQUETA
+BURNIN     = 0.25
+
+#############################
+# Leer árbol de referencia, estados y árboles muestreados
+#############################
+arbol_ref  <- readTrees(DIR_DATOS + "arbol_thele_hosp.tre")[1]
+anc_states = readAncestralStateTrace(SAL + ".states.txt")
+trace_post = readTreeTrace(SAL + ".trees", treetype="clock", burnin=0.0)
+
+#############################
+# Resumir sobre el árbol de referencia
+#############################
+anc_tree = ancestralStateTree(tree=arbol_ref,
+                              ancestral_state_trace_vector=anc_states,
+                              tree_trace=trace_post,
+                              include_start_states=false,
+                              file=SAL + "_ase.tree",
+                              burnin=BURNIN,
+                              summary_statistic="MAP",
+                              site=1)
+print("Listo: " + SAL + "_ase.tree")
+q()

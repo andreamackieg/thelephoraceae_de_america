@@ -1,0 +1,5 @@
+# Lanzador: hospedero ancestral, 3 estados, modelo ER, árbol fijo
+NUM_ESTADOS      = 3
+MODELO           = "ER"
+USAR_CRONOGRAMAS = FALSE
+source("scripts/hospederos/02_ase_hospederos.Rev")
